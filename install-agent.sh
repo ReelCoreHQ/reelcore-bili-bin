@@ -28,6 +28,7 @@ PORT="${PORT:-18899}"
 MAX_FREE_GB="${MAX_FREE_GB:-10}"
 ROOT="${ROOT:-auto}"
 SHOTS="${SHOTS:-3}"
+TOKEN_TTL="${TOKEN_TTL:-90}"   # 分钟；控制端每 5 分钟续期，失联后 90 分钟自我锁定
 GROUP="${GROUP:-COLAWEB}"
 PROVIDER="${PROVIDER:-BILI}"
 
@@ -141,7 +142,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 EnvironmentFile=/etc/bili/agent.env
-ExecStart=/usr/local/bin/bili agent -addr 0.0.0.0:$PORT -root $ROOT -token-env BILI_TOKEN -max-free-gb $MAX_FREE_GB -shots $SHOTS -group $GROUP -provider $PROVIDER
+ExecStart=/usr/local/bin/bili agent -addr 0.0.0.0:$PORT -root $ROOT -token-env BILI_TOKEN -max-free-gb $MAX_FREE_GB -shots $SHOTS -group $GROUP -provider $PROVIDER -token-ttl $TOKEN_TTL
 Restart=always
 RestartSec=5
 LimitNOFILE=1048576
