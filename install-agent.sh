@@ -23,6 +23,20 @@ GH_REPO="${GH_REPO:-reelcore-bili}"
 GH_TAG="${GH_TAG:-latest}"
 GH_TOKEN="${GH_TOKEN:-}"
 BILI_TOKEN="${BILI_TOKEN:-}"
+CODE=""
+RELAY=""
+# 解析 --code/--relay（也能用环境变量）
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --code) CODE="$2"; shift 2 ;;
+    --relay) RELAY="$2"; shift 2 ;;
+    --code=*) CODE="${1#*=}"; shift ;;
+    --relay=*) RELAY="${1#*=}"; shift ;;
+    *) shift ;;
+  esac
+done
+[ -n "$CODE" ] && CODE="${BILI_CODE:-$CODE}"
+[ -n "$RELAY" ] && RELAY="${BILI_RELAY:-$RELAY}"
 WEB_BASE="${WEB_BASE:-}"
 PORT="${PORT:-18899}"
 MAX_FREE_GB="${MAX_FREE_GB:-10}"
@@ -156,20 +170,30 @@ systemctl restart bili-agent
 sleep 3
 systemctl is-active bili-agent | sed 's/^/    服务: /'
 
-echo "==> 6/6 回报给国内控制端"
+echo "==> 6/6 注册到控制端"
 IP4=$(curl -4 -fsS --max-time 6 https://api.ipify.org 2>/dev/null || true)
 IP6=$(curl -6 -fsS --max-time 6 https://ipv6.icanhazip.com 2>/dev/null | tr -d '\n' || true)
 IP="$IP4"; [ -z "$IP" ] && IP="$IP6"
 echo "    公网: ${IP:-未知}"
-if [ -n "$WEB_BASE" ] && [ -n "$IP" ]; then
-  curl -fsS -X POST "$WEB_BASE/api/agents/register" \
+
+REG_OK=0
+if [ -n "$CODE" ] && [ -n "$RELAY" ] && [ -n "$IP" ]; then
+  echo "    用安装码向 $RELAY 注册…"
+  RESP=$(curl -fsS --max-time 20 -X POST "$RELAY/api/agents/register" \
     -H 'Content-Type: application/json' \
-    -d "{\"name\":\"$(hostname)\",\"url\":\"http://$IP:$PORT\",\"token\":\"$TOKEN\",\"note\":\"一键安装\"}" \
-    >/dev/null 2>&1 && echo "    已在 WebUI 注册" || echo "    [i] 注册失败，请手动填 http://$IP:$PORT"
+    -d "{\"code\":\"$CODE\",\"url\":\"http://$IP:$PORT\",\"token\":\"$TOKEN\",\"hostname\":\"$(hostname)\"}" 2>/dev/null || true)
+  case "$RESP" in
+    *'"ok":true'*) REG_OK=1; echo "    ✓ 已注册：$RESP" ;;
+    *) echo "    [!] 注册返回：${RESP:-无响应}" ;;
+  esac
+fi
+if [ "$REG_OK" = "0" ]; then
+  [ -z "$CODE" ] && echo "    （未提供安装码，跳过自动注册）"
+  echo "    手动添加：地址 http://$IP:$PORT  Token $TOKEN"
 fi
 
 echo
-echo "完成。这份信息请存好："
+echo "完成。"
 echo "  地址  : http://${IP:-<公网IP>}:$PORT"
 echo "  Token : $TOKEN"
 echo "  落盘  : $(/usr/local/bin/bili agent -root auto -addr 127.0.0.1:1 -token x 2>&1 | grep 自动选盘 | head -1 || echo '启动后看 journalctl')"
